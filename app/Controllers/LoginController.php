@@ -12,7 +12,7 @@ class LoginController extends BaseController
         $session = session();
 
         if ($session->get('logged_in')) {
-            return redirect()->to('/dashboard');
+            return redirect()->to('/organization-hierarchy');;
         }
 
         return view('auth/login');
@@ -23,7 +23,7 @@ class LoginController extends BaseController
         $session = session();
 
         if ($session->get('logged_in')) {
-            return redirect()->to('/dashboard');
+            return redirect()->to('/organization-hierarchy');;
         }
 
         $validation = service('validation');
@@ -52,7 +52,7 @@ class LoginController extends BaseController
                 'logged_in'  => true,
             ]);
 
-            return redirect()->to('/dashboard');
+            return redirect()->to('/organization-hierarchy');;
         }
 
         return redirect()->back()->withInput(['email' => $email])->with('error', 'Invalid email or password.');
