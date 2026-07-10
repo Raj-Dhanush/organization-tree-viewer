@@ -13,34 +13,36 @@ class OrganizationHierarchyController extends BaseController
             return redirect()->to('/login');
         }
 
-        $filters = [
-            'search' => trim($this->request->getGet('search') ?? ''),
-            'department' => $this->request->getGet('department') ?? '',
-        ];
-
+        $companyId = (int) ($this->request->getGet('company_id') ?? 1);
         $model = new OrganizationHierarchyModel();
-        $data = $model->getHierarchyData($filters);
+        $model->setCompanyId($companyId);
+        $rootEmployees = $model->getRootEmployees();
 
         return view('organization_hierarchy', [
-            'tree' => $data['tree'],
-            'departments' => $data['departments'],
-            'filters' => $data['filters'],
-            'employeeName' => trim((session()->get('first_name') ?? '') . ' ' . (session()->get('last_name') ?? '')) ?: 'Employee',
-            'employeeRole' => $this->resolveRoleName(session()->get('role_id')),
+            'rootEmployees' => $rootEmployees,
+            'companyId' => $companyId,
             'pageTitle' => 'Organization Hierarchy',
-            'activeNav' => 'organization-hierarchy',
         ]);
     }
 
-    private function resolveRoleName($roleId): string
+    public function loadChildren()
     {
-        $roleMap = [
-            1 => 'Administrator',
-            2 => 'Employee',
-            3 => 'Manager',
-            4 => 'HR',
-        ];
+        if (! session()->get('logged_in')) {
+            return $this->response->setStatusCode(401)->setBody('Unauthorized');
+        }
 
-        return $roleMap[$roleId] ?? 'User';
+        $employeeId = (int) ($this->request->getGet('employee_id') ?? 0);
+        $companyId = (int) ($this->request->getGet('company_id') ?? 1);
+        if ($employeeId <= 0) {
+            return $this->response->setStatusCode(400)->setBody('Invalid employee id');
+        }
+
+        $model = new OrganizationHierarchyModel();
+        $model->setCompanyId($companyId);
+        $children = $model->getDirectReports($employeeId);
+
+        return view('partials/organization_hierarchy_children', [
+            'employees' => $children,
+        ]);
     }
 }

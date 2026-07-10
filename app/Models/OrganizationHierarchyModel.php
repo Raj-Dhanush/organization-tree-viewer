@@ -13,97 +13,91 @@ class OrganizationHierarchyModel extends Model
     protected $protectFields = true;
     protected $allowedFields = [];
 
-    public function getHierarchyData(array $filters = []): array
+    protected $companyId = 1;
+
+    public function setCompanyId(int $companyId): self
     {
-        $builder = $this->db->table('employee e');
-        $builder->select('e.id, e.employee_code, e.first_name, e.last_name, e.upload_photo, e.reporting_manager_id, d.department_name, ds.designation_name');
-        $builder->join('departments d', 'd.id = e.department_id', 'left');
-        $builder->join('designations ds', 'ds.id = e.designation_id', 'left');
-        $builder->where('e.deleted_at', null);
+        $this->companyId = max(1, $companyId);
 
-        if (!empty($filters['search'])) {
-            $search = trim($filters['search']);
-            $builder->groupStart()
-                ->like('e.employee_code', $search)
-                ->orLike('CONCAT(e.first_name, " ", e.last_name)', $search)
-                ->groupEnd();
-        }
-
-        if (!empty($filters['department'])) {
-            $builder->where('e.department_id', $filters['department']);
-        }
-
-        $builder->orderBy('e.reporting_manager_id', 'ASC');
-        $builder->orderBy('e.first_name', 'ASC');
-
-        $rows = $builder->get()->getResultArray();
-        $employeesById = [];
-
-        foreach ($rows as $row) {
-            $row['children'] = [];
-            $row['full_name'] = trim(($row['first_name'] ?? '') . ' ' . ($row['last_name'] ?? '')) ?: 'Unknown Employee';
-            $row['avatar_initials'] = $this->getInitials($row['full_name']);
-            $employeesById[$row['id']] = $row;
-        }
-
-        $visibleIds = [];
-        foreach ($rows as $row) {
-            $visibleIds[$row['id']] = true;
-            $this->collectAncestors($row['id'], $employeesById, $visibleIds);
-        }
-
-        $visibleEmployees = [];
-        foreach ($employeesById as $employeeId => $employee) {
-            if (!empty($visibleIds[$employeeId])) {
-                $visibleEmployees[] = $employee;
-            }
-        }
-
-        $roots = [];
-        $visibleMap = [];
-        foreach ($visibleEmployees as $employee) {
-            $visibleMap[$employee['id']] = $employee;
-        }
-
-        foreach ($visibleEmployees as $employee) {
-            $managerId = (int) ($employee['reporting_manager_id'] ?? 0);
-            if ($managerId > 0 && isset($visibleMap[$managerId])) {
-                $visibleMap[$managerId]['children'][] = &$visibleMap[$employee['id']];
-            } else {
-                $roots[] = &$visibleMap[$employee['id']];
-            }
-        }
-
-        return [
-            'tree' => $roots,
-            'departments' => $this->getDepartments(),
-            'filters' => $filters,
-        ];
+        return $this;
     }
 
-    public function getDepartments(): array
+    public function getEmployeeById(int $employeeId): array
     {
-        return $this->db->table('departments')
-            ->select('id, department_name')
-            ->where('status_id', 1)
-            ->orderBy('department_name', 'asc')
+        $row = $this->db->table('employee e')
+            ->select('e.id, e.employee_code, e.first_name, e.last_name, e.upload_photo, e.reporting_manager_id, d.department_name, ds.designation_name')
+            ->join('departments d', 'd.id = e.department_id', 'left')
+            ->join('designations ds', 'ds.id = e.designation_id', 'left')
+            ->where('e.id', $employeeId)
+            ->where('e.company_id', $this->companyId)
+            ->where('e.deleted_at', null)
+            ->get()
+            ->getRowArray();
+
+        return $row ? $this->formatEmployee($row) : [];
+    }
+
+    public function getRootEmployees(): array
+    {
+        $rows = $this->db->table('employee e')
+            ->select('e.id, e.employee_code, e.first_name, e.last_name, e.upload_photo, e.reporting_manager_id, d.department_name, ds.designation_name')
+            ->join('departments d', 'd.id = e.department_id', 'left')
+            ->join('designations ds', 'ds.id = e.designation_id', 'left')
+            ->join('employee manager', 'manager.id = e.reporting_manager_id AND manager.company_id = ' . (int) $this->companyId . ' AND manager.deleted_at IS NULL', 'left')
+            ->where('e.company_id', $this->companyId)
+            ->where('e.deleted_at', null)
+            ->groupStart()
+                ->where('e.reporting_manager_id', null)
+                ->orWhere('e.reporting_manager_id', 0)
+                ->orWhere('manager.id', null)
+            ->groupEnd()
+            ->orderBy('e.first_name', 'ASC')
+            ->orderBy('e.last_name', 'ASC')
             ->get()
             ->getResultArray();
+
+        return array_map(function (array $row): array {
+            return $this->formatEmployee($row, $this->hasDirectReports((int) $row['id']));
+        }, $rows);
     }
 
-    private function collectAncestors(int $employeeId, array $employeesById, array &$visibleIds): void
+    public function getDirectReports(int $managerId): array
     {
-        if (!isset($employeesById[$employeeId])) {
-            return;
-        }
+        $rows = $this->db->table('employee e')
+            ->select('e.id, e.employee_code, e.first_name, e.last_name, e.upload_photo, e.reporting_manager_id, d.department_name, ds.designation_name')
+            ->join('departments d', 'd.id = e.department_id', 'left')
+            ->join('designations ds', 'ds.id = e.designation_id', 'left')
+            ->where('e.company_id', $this->companyId)
+            ->where('e.reporting_manager_id', $managerId)
+            ->where('e.deleted_at', null)
+            ->orderBy('e.first_name', 'ASC')
+            ->orderBy('e.last_name', 'ASC')
+            ->get()
+            ->getResultArray();
 
-        $employee = $employeesById[$employeeId];
-        $managerId = (int) ($employee['reporting_manager_id'] ?? 0);
+        return array_map(function (array $row): array {
+            return $this->formatEmployee($row, $this->hasDirectReports((int) $row['id']));
+        }, $rows);
+    }
 
-        if ($managerId > 0 && isset($employeesById[$managerId])) {
-            $visibleIds[$managerId] = true;
-            $this->collectAncestors($managerId, $employeesById, $visibleIds);
-        }
+    private function hasDirectReports(int $employeeId): bool
+    {
+        $count = $this->db->table('employee')
+            ->where('company_id', $this->companyId)
+            ->where('reporting_manager_id', $employeeId)
+            ->where('deleted_at', null)
+            ->countAllResults();
+
+        return $count > 0;
+    }
+
+    private function formatEmployee(array $row, bool $hasDirectReports = false): array
+    {
+        $row['full_name'] = trim(($row['first_name'] ?? '') . ' ' . ($row['last_name'] ?? '')) ?: 'Unknown Employee';
+        $row['avatar_initials'] = $this->getInitials($row['full_name']);
+        $row['has_direct_reports'] = $hasDirectReports;
+
+        return $row;
     }
 
     private function getInitials(string $name): string
