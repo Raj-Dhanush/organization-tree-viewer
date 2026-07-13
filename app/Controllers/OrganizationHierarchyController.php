@@ -13,13 +13,14 @@ class OrganizationHierarchyController extends BaseController
             return redirect()->to('/login');
         }
 
-        $companyId = (int) ($this->request->getGet('company_id') ?? 1);
+        $companyId = $this->resolveSelectedCompanyId();
         $model = new OrganizationHierarchyModel();
         $model->setCompanyId($companyId);
-        $rootEmployees = $model->getRootEmployees();
+        $hierarchy = $model->getHierarchyTree();
 
         return view('organization_hierarchy', [
-            'rootEmployees' => $rootEmployees,
+            'rootEmployees' => $hierarchy['roots'],
+            'hierarchyIssues' => $hierarchy['issues'],
             'companyId' => $companyId,
             'pageTitle' => 'Organization Hierarchy',
         ]);
@@ -32,7 +33,7 @@ class OrganizationHierarchyController extends BaseController
         }
 
         $employeeId = (int) ($this->request->getGet('employee_id') ?? 0);
-        $companyId = (int) ($this->request->getGet('company_id') ?? 1);
+        $companyId = $this->resolveSelectedCompanyId();
         if ($employeeId <= 0) {
             return $this->response->setStatusCode(400)->setBody('Invalid employee id');
         }
@@ -41,8 +42,28 @@ class OrganizationHierarchyController extends BaseController
         $model->setCompanyId($companyId);
         $children = $model->getDirectReports($employeeId);
 
-        return view('partials/organization_hierarchy_children', [
-            'employees' => $children,
-        ]);
+        $html = '';
+        foreach ($children as $child) {
+            $html .= view('partials/organization_hierarchy_node', ['node' => $child]);
+        }
+
+        return $this->response->setBody($html);
+    }
+
+    private function resolveSelectedCompanyId(): int
+    {
+        $requestCompanyId = (int) ($this->request->getGet('company_id') ?? 0);
+        if ($requestCompanyId > 0) {
+            return $requestCompanyId;
+        }
+
+        foreach (['company_id', 'selected_company_id', 'current_company_id'] as $sessionKey) {
+            $sessionCompanyId = (int) (session()->get($sessionKey) ?? 0);
+            if ($sessionCompanyId > 0) {
+                return $sessionCompanyId;
+            }
+        }
+
+        return 1;
     }
 }

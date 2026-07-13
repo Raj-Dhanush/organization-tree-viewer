@@ -28,19 +28,26 @@ if ($hasPhoto) {
                 <h5 class="org-name"><?= esc($node['full_name'] ?? 'Unknown Employee') ?></h5>
                 <p class="org-designation"><?= esc($node['designation_name'] ?? '—') ?></p>
                 <div class="org-meta"><?= esc($node['department_name'] ?? '—') ?></div>
+                <?php if (!empty($node['hierarchy_warning'])): ?>
+                    <div class="org-warning"><?= esc($node['hierarchy_warning']) ?></div>
+                <?php endif; ?>
             </div>
         </div>
 
         <?php if ($hasChildren): ?>
-            <button class="org-toggle" type="button" data-target="<?= esc($node['id'] ?? '') ?>" data-expanded="false" aria-expanded="false" aria-controls="org-children-<?= esc($node['id'] ?? '') ?>">
+            <button class="org-toggle" type="button" data-employee-id="<?= esc($node['id'] ?? '') ?>" data-expanded="false" aria-expanded="false" aria-controls="org-children-<?= esc($node['id'] ?? '') ?>">
                 <span class="org-toggle-icon">+</span>
             </button>
+        <?php endif; ?>
+    </div>
 
-            <div class="org-children" id="org-children-<?= esc($node['id'] ?? '') ?>" style="display: none;">
+    <?php if ($hasChildren): ?>
+        <div class="org-children is-collapsed" id="org-children-<?= esc($node['id'] ?? '') ?>">
+            <div class="org-children-inner">
                 <?php foreach ($node['children'] as $child): ?>
                     <?= view('partials/organization_hierarchy_node', ['node' => $child]) ?>
                 <?php endforeach; ?>
             </div>
-        <?php endif; ?>
-    </div>
+        </div>
+    <?php endif; ?>
 </div>

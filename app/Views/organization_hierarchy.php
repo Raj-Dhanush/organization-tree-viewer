@@ -6,43 +6,26 @@
         <div class="hierarchy-page-header">
             <p class="text-uppercase fw-semibold mb-2 hierarchy-page-label">Organization</p>
             <h3 class="fw-bold mb-1 hierarchy-page-title">Organization Hierarchy</h3>
-            <p class="mb-0 hierarchy-page-subtitle">Expand each leader to reveal their direct reports in a professional organization chart.</p>
+            <p class="mb-0 hierarchy-page-subtitle">Expand each leader to reveal their direct reports in the organization chart.</p>
         </div>
 
+        <?php if (!empty($hierarchyIssues['circular_references'])): ?>
+            <div class="hierarchy-alert">
+                Circular reporting references were detected and separated so every employee appears once.
+            </div>
+        <?php endif; ?>
+
         <div class="hierarchy-tree-shell">
-            <?php if (!empty($rootEmployees)): ?>
+            <?php if (!empty($rootEmployees) && $companyId > 0): ?>
                 <div class="hierarchy-root-row">
                     <?php foreach ($rootEmployees as $rootEmployee): ?>
-                        <div class="org-branch">
-                            <div class="org-node">
-                                <div class="org-card org-card-root">
-                                    <div class="org-avatar" aria-hidden="true">
-                                        <?php if (!empty($rootEmployee['upload_photo']) && (preg_match('#^https?://#i', $rootEmployee['upload_photo']) || is_file(FCPATH . ltrim($rootEmployee['upload_photo'], '/')))) : ?>
-                                            <img src="<?= esc($rootEmployee['upload_photo'] && preg_match('#^https?://#i', $rootEmployee['upload_photo']) ? $rootEmployee['upload_photo'] : base_url($rootEmployee['upload_photo'])) ?>" alt="<?= esc($rootEmployee['full_name']) ?>">
-                                        <?php else: ?>
-                                            <?= esc($rootEmployee['avatar_initials'] ?? '??') ?>
-                                        <?php endif; ?>
-                                    </div>
-                                    <div class="org-card-body">
-                                        <h5 class="org-name"><?= esc($rootEmployee['full_name']) ?></h5>
-                                        <p class="org-designation"><?= esc($rootEmployee['designation_name'] ?? '—') ?></p>
-                                        <div class="org-meta"><?= esc($rootEmployee['department_name'] ?? '—') ?></div>
-                                    </div>
-                                </div>
-
-                                <?php if (!empty($rootEmployee['has_direct_reports'])): ?>
-                                    <button class="org-toggle" type="button" data-employee-id="<?= esc($rootEmployee['id']) ?>" data-expanded="false" aria-expanded="false" aria-controls="org-children-<?= esc($rootEmployee['id']) ?>">
-                                        <span class="org-toggle-icon">+</span>
-                                    </button>
-                                <?php endif; ?>
-
-                                <div class="org-children" id="org-children-<?= esc($rootEmployee['id']) ?>" data-loaded="false"></div>
-                            </div>
-                        </div>
+                        <?= view('partials/organization_hierarchy_node', ['node' => $rootEmployee, 'isRoot' => true]) ?>
                     <?php endforeach; ?>
                 </div>
             <?php else: ?>
-                <div class="hierarchy-empty-state">No employee hierarchy was found for the selected company.</div>
+                <div class="hierarchy-empty-state">
+                    <?= $companyId > 0 ? 'No employee hierarchy was found for the selected company.' : 'Select a company to view its organization hierarchy.' ?>
+                </div>
             <?php endif; ?>
         </div>
     </div>
@@ -56,12 +39,13 @@
 
     .hierarchy-shell {
         background: linear-gradient(135deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.08) 100%);
-        border-radius: 1.5rem;
+        border-radius: 8px;
         padding: 1.5rem;
         box-shadow: 0 22px 52px rgba(0, 0, 0, 0.22);
         min-height: 100%;
         backdrop-filter: blur(20px);
         border: 1px solid rgba(255,255,255,0.05);
+        overflow: visible;
     }
 
     html[data-theme='dark'] .hierarchy-shell {
@@ -87,16 +71,18 @@
 
     .hierarchy-tree-shell {
         padding-top: 1.25rem;
-        overflow-x: auto;
         padding-bottom: 1.1rem;
+        overflow: visible;
     }
 
     .hierarchy-root-row {
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
-        gap: 1.5rem;
+        align-items: flex-start;
+        gap: 2.25rem;
         padding-bottom: 1rem;
+        overflow: visible;
     }
 
     .org-branch {
@@ -104,8 +90,9 @@
         flex-direction: column;
         align-items: center;
         position: relative;
-        width: 100%;
-        max-width: 360px;
+        flex: 0 1 auto;
+        width: max-content;
+        max-width: 100%;
     }
 
     .org-node {
@@ -113,14 +100,15 @@
         flex-direction: column;
         align-items: center;
         position: relative;
-        width: 100%;
+        width: 280px;
+        z-index: 1;
     }
 
     .org-card {
-        width: min(100%, 100%);
+        width: 100%;
         background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 1.35rem;
+        border-radius: 8px;
         padding: 1.1rem 1.15rem;
         display: flex;
         align-items: center;
@@ -136,7 +124,6 @@
     }
 
     .org-card-root {
-        width: min(360px, 100%);
         padding: 1.2rem 1.3rem;
     }
 
@@ -163,6 +150,7 @@
 
     .org-card-body {
         min-width: 0;
+        flex: 1;
     }
 
     .org-name {
@@ -179,12 +167,25 @@
         font-size: 0.92rem;
         color: var(--text-muted);
         font-weight: 600;
+        overflow-wrap: anywhere;
     }
 
     .org-meta {
         margin-top: 0.3rem;
         font-size: 0.82rem;
         color: var(--text-muted);
+        overflow-wrap: anywhere;
+    }
+
+    .org-warning {
+        margin-top: 0.55rem;
+        font-size: 0.74rem;
+        line-height: 1.3;
+        color: #9a5b00;
+        background: rgba(255, 193, 7, 0.16);
+        border: 1px solid rgba(255, 193, 7, 0.28);
+        border-radius: 8px;
+        padding: 0.4rem 0.5rem;
     }
 
     .org-toggle {
@@ -217,54 +218,80 @@
     .org-toggle-icon {
         display: inline-block;
         transition: transform 220ms ease, opacity 180ms ease;
+        line-height: 1;
     }
 
     .org-toggle[aria-expanded="true"] .org-toggle-icon {
-        transform: rotate(180deg);
+        transform: rotate(90deg);
     }
 
     .org-children {
-        width: 100%;
+        display: grid;
+        grid-template-rows: 1fr;
+        width: max-content;
+        max-width: 100%;
+        position: relative;
+        margin-top: 1.15rem;
+        opacity: 1;
+        transform: translateY(0);
+        transition: grid-template-rows 300ms ease, opacity 260ms ease, transform 260ms ease, margin-top 260ms ease;
+    }
+
+    .org-children.is-collapsed {
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transform: translateY(-10px);
+        margin-top: 0;
+        pointer-events: none;
+    }
+
+    .org-children-inner {
+        min-height: 0;
+        overflow: hidden;
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
-        gap: 1.2rem;
+        align-items: flex-start;
+        gap: 2rem 1.5rem;
+        padding-top: 2.9rem;
         position: relative;
-        padding-top: 1.4rem;
-        margin-top: 0.4rem;
-        overflow: hidden;
-        opacity: 1;
-        transition: opacity 280ms ease, transform 280ms ease;
+        max-width: 100%;
     }
 
-    .org-children.fade-enter {
-        opacity: 0;
-        transform: translateY(-8px);
-    }
-
-    .org-children.fade-enter-active {
-        opacity: 1;
-        transform: translateY(0);
-    }
-
-    .org-children::before {
+    .org-children-inner::before {
         content: "";
         position: absolute;
         left: 50%;
         top: 0;
         width: 2px;
-        height: 1.15rem;
+        height: 2rem;
         transform: translateX(-50%);
         background: linear-gradient(180deg, rgba(81, 103, 246, 0.35) 0%, rgba(81, 103, 246, 0.12) 100%);
     }
 
-    .org-children > .org-branch {
-        min-width: 250px;
-        flex: 0 1 260px;
+    .org-children-inner::after {
+        content: "";
+        position: absolute;
+        left: 140px;
+        right: 140px;
+        top: 2rem;
+        height: 1px;
+        background: linear-gradient(90deg, rgba(81, 103, 246, 0.18), rgba(81, 103, 246, 0.08));
     }
 
-    .org-branch + .org-branch {
-        margin-top: 0.95rem;
+    .hierarchy-root-row > .org-branch::before {
+        display: none;
+    }
+
+    .org-children-inner > .org-branch::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 2px;
+        height: 2.9rem;
+        background: linear-gradient(180deg, rgba(81, 103, 246, 0.35) 0%, rgba(81, 103, 246, 0.12) 100%);
     }
 
     .hierarchy-empty-state {
@@ -272,18 +299,26 @@
         padding: 2rem;
         color: var(--text-muted);
         background: rgba(255,255,255,0.08);
-        border-radius: 1rem;
+        border-radius: 8px;
         border: 1px solid rgba(255,255,255,0.08);
     }
 
+    .hierarchy-alert {
+        margin-top: 1rem;
+        padding: 0.8rem 1rem;
+        color: #9a5b00;
+        background: rgba(255, 193, 7, 0.16);
+        border: 1px solid rgba(255, 193, 7, 0.28);
+        border-radius: 8px;
+    }
+
     @media (max-width: 980px) {
-        .hierarchy-root-row, .org-children {
+        .hierarchy-root-row, .org-children-inner {
             justify-content: center;
         }
 
-        .org-children {
+        .org-children-inner {
             gap: 1rem;
-            padding-top: 1rem;
         }
     }
 
@@ -302,18 +337,25 @@
             height: 56px;
         }
 
-        .org-children {
-            flex-direction: column;
-            align-items: center;
+        .org-node {
+            width: min(280px, calc(100vw - 3rem));
+        }
+
+        .org-children-inner {
+            gap: 1rem;
+            padding-top: 2.4rem;
+        }
+
+        .org-children-inner::after {
+            left: 50%;
+            right: auto;
+            width: 1px;
         }
     }
 </style>
 
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        const childrenUrl = '<?= esc(base_url('organization-hierarchy/children')) ?>';
-        const companyId = '<?= esc((string) ($companyId ?? 1)) ?>';
-
         document.addEventListener('click', function (event) {
             const toggleButton = event.target.closest('.org-toggle');
             if (!toggleButton) {
@@ -322,7 +364,7 @@
 
             event.preventDefault();
 
-            const employeeId = toggleButton.getAttribute('data-employee-id');
+            const employeeId = toggleButton.getAttribute('data-employee-id') || toggleButton.getAttribute('data-target');
             const container = document.getElementById('org-children-' + employeeId);
             const toggleIcon = toggleButton.querySelector('.org-toggle-icon');
 
@@ -333,61 +375,17 @@
             const isExpanded = toggleButton.getAttribute('data-expanded') === 'true';
 
             if (isExpanded) {
-                container.classList.remove('show');
+                container.classList.add('is-collapsed');
                 toggleButton.setAttribute('data-expanded', 'false');
                 toggleButton.setAttribute('aria-expanded', 'false');
                 toggleIcon.textContent = '+';
-
-                window.setTimeout(() => {
-                    container.innerHTML = '';
-                    container.style.display = 'none';
-                    container.setAttribute('data-loaded', 'false');
-                }, 260);
                 return;
             }
 
-            container.innerHTML = '<div class="text-muted py-3">Loading...</div>';
-            container.style.display = 'flex';
-            container.classList.add('fade-enter');
-
-            const requestUrl = new URL(childrenUrl, window.location.origin);
-            requestUrl.searchParams.set('employee_id', employeeId);
-            requestUrl.searchParams.set('company_id', companyId);
-
-            fetch(requestUrl.toString())
-                .then(function (response) {
-                    if (!response.ok) {
-                        throw new Error('Request failed');
-                    }
-
-                    return response.text();
-                })
-                .then(function (html) {
-                    if (!html || !html.trim()) {
-                        container.innerHTML = '';
-                        container.setAttribute('data-loaded', 'false');
-                        toggleButton.setAttribute('data-expanded', 'false');
-                        toggleButton.setAttribute('aria-expanded', 'false');
-                        toggleButton.style.display = 'none';
-                        toggleIcon.textContent = '+';
-                        return;
-                    }
-
-                    container.innerHTML = html;
-                    container.setAttribute('data-loaded', 'true');
-                    toggleButton.setAttribute('data-expanded', 'true');
-                    toggleButton.setAttribute('aria-expanded', 'true');
-                    toggleIcon.textContent = '−';
-                    container.classList.remove('fade-enter');
-                    container.classList.add('show');
-                })
-                .catch(function () {
-                    container.innerHTML = '<div class="text-muted py-3">Unable to load employees.</div>';
-                    container.setAttribute('data-loaded', 'false');
-                    toggleButton.setAttribute('data-expanded', 'false');
-                    toggleButton.setAttribute('aria-expanded', 'false');
-                    toggleIcon.textContent = '+';
-                });
+            container.classList.remove('is-collapsed');
+            toggleButton.setAttribute('data-expanded', 'true');
+            toggleButton.setAttribute('aria-expanded', 'true');
+            toggleIcon.textContent = '−';
         });
     });
 </script>
