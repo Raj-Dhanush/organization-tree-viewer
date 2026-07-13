@@ -73,6 +73,7 @@
         padding-top: 1.25rem;
         padding-bottom: 1.1rem;
         overflow: visible;
+        max-width: 100%;
     }
 
     .hierarchy-root-row {
@@ -83,6 +84,7 @@
         gap: 2.25rem;
         padding-bottom: 1rem;
         overflow: visible;
+        max-width: 100%;
     }
 
     .org-branch {
@@ -93,6 +95,7 @@
         flex: 0 1 auto;
         width: max-content;
         max-width: 100%;
+        min-width: 280px;
     }
 
     .org-node {
@@ -229,7 +232,7 @@
         display: grid;
         grid-template-rows: 1fr;
         width: max-content;
-        max-width: 100%;
+        max-width: calc(100vw - 3rem);
         position: relative;
         margin-top: 1.15rem;
         opacity: 1;
@@ -247,7 +250,7 @@
 
     .org-children-inner {
         min-height: 0;
-        overflow: hidden;
+        overflow: visible;
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
@@ -255,7 +258,13 @@
         gap: 2rem 1.5rem;
         padding-top: 2.9rem;
         position: relative;
-        max-width: 100%;
+        width: 100%;
+        max-width: calc(100vw - 3rem);
+    }
+
+    .org-children.is-collapsed .org-children-inner {
+        overflow: hidden;
+        visibility: hidden;
     }
 
     .org-children-inner::before {
@@ -292,6 +301,10 @@
         width: 2px;
         height: 2.9rem;
         background: linear-gradient(180deg, rgba(81, 103, 246, 0.35) 0%, rgba(81, 103, 246, 0.12) 100%);
+    }
+
+    .org-children-inner > .org-branch {
+        flex: 0 1 auto;
     }
 
     .hierarchy-empty-state {
@@ -341,9 +354,16 @@
             width: min(280px, calc(100vw - 3rem));
         }
 
+        .org-branch,
+        .org-children {
+            max-width: calc(100vw - 2rem);
+            min-width: min(280px, calc(100vw - 3rem));
+        }
+
         .org-children-inner {
             gap: 1rem;
             padding-top: 2.4rem;
+            width: 100%;
         }
 
         .org-children-inner::after {
